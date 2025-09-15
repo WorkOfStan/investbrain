@@ -69,8 +69,9 @@ class Split extends Model
         }
 
         // get some data
-        if ($split_data = collect() && $start_date && $end_date) {
-            $split_data = app(MarketDataInterface::class)->splits($symbol, $start_date, $end_date);
+        $split_data = collect();
+        if ($start_date && $end_date) {
+            $split_data = collect(app(MarketDataInterface::class)->splits($symbol, $start_date, $end_date));
         }
 
         if ($split_data->isNotEmpty()) {
@@ -113,14 +114,14 @@ class Split extends Model
         foreach ($splits as $split) {
 
             // get qty owned when split was issued
-            $qty_owned = Transaction::where([
+            $qty_owned = (float) (Transaction::where([
                 'symbol' => $split->symbol,
                 'portfolio_id' => $split->portfolio_id,
             ])
-                ->whereDate('transactions.date', '<', $split->date->toDateString())
+                ->where('transactions.date', '<=', $split->date)
                 ->selectRaw("SUM(CASE WHEN transaction_type = 'BUY' THEN quantity ELSE 0 END) -
                             SUM(CASE WHEN transaction_type = 'SELL' THEN quantity ELSE 0 END) AS qty_owned")
-                ->value('qty_owned');
+                ->value('qty_owned') ?? 0);
 
             if ($qty_owned > 0) {
 
@@ -140,7 +141,7 @@ class Split extends Model
                     'symbol' => $split->symbol,
                     'portfolio_id' => $split->portfolio_id,
                 ])->update([
-                    'splits_synced_at' => now(),
+                    'splits_synced_at' => $split->date,
                 ]);
             }
         }
